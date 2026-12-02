@@ -140,6 +140,13 @@ Preparing Pull Requests
 Release History
 ---------------
 
+Unreleased
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- Fix density normalization for histograms with three or more input
+  variables and avoid overflow for narrow integer bin widths :issue:`88`. By
+  `Boulea7 <https://github.com/Boulea7>`_.
+
 v0.3.2
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 

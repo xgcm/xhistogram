@@ -228,6 +228,26 @@ def test_histogram_results_3d_density(add_nans):
     np.testing.assert_allclose(integral, 1.0)
 
 
+@pytest.mark.parametrize("n_inputs", [2, 4])
+def test_histogram_density_nonuniform_integer_bins(n_inputs):
+    data = np.array([[1, 17, 40], [4, 52, 58], [1, 21, 55], [6, 17, 30]])[:n_inputs]
+    edges = ([0, 16, 32, 64], [0, 32, 64], [0, 16, 48, 64], [0, 64])
+    bins = [np.array(axis_edges, dtype=np.int8) for axis_edges in edges[:n_inputs]]
+
+    actual, _ = histogram(*data, bins=bins, density=True)
+    expected, _ = np.histogramdd(data.T, bins=bins, density=True)
+    np.testing.assert_allclose(actual, expected)
+
+
+def test_histogram_density_with_disparate_bin_widths():
+    data = np.zeros(2)
+    bins = [np.array([0, 1e-200]), np.array([0, 1e200]), np.array([0, 1, 2])]
+    weights = np.full(2, 5e119)
+
+    actual, _ = histogram(data, data, data, bins=bins, weights=weights, density=True)
+    np.testing.assert_allclose(actual, [[[1.0, 0.0]]])
+
+
 @pytest.mark.parametrize("block_size", [None, 5, "auto"])
 @pytest.mark.parametrize("use_dask", [False, True])
 def test_histogram_shape(use_dask, block_size):

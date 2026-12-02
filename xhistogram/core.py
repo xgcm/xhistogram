@@ -447,11 +447,12 @@ def histogram(
         bin_widths = [np.diff(b) for b in bins]
         if n_inputs == 1:
             bin_areas = bin_widths[0]
-        elif n_inputs == 2:
-            bin_areas = np.outer(*bin_widths)
         else:
-            # Slower, but N-dimensional logic
-            bin_areas = np.prod(np.ix_(*bin_widths))
+            # Form the bin volumes without overflowing narrow integer widths.
+            volume_dtype = np.result_type(np.float64, *bin_widths)
+            bin_areas = bin_widths[0]
+            for widths in bin_widths[1:]:
+                bin_areas = np.multiply.outer(bin_areas, widths, dtype=volume_dtype)
 
         # Sum over the last n_inputs axes, which correspond to the bins. All other axes
         # are "bystander" axes. Sums must be done independently for each bystander axes
