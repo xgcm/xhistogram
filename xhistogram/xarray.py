@@ -176,7 +176,12 @@ def histogram(
     output_dims = dims_to_keep + new_dims
 
     # create new coords
-    bin_centers = [0.5 * (bin[:-1] + bin[1:]) for bin in bins]
+    bin_centers = []
+    for edges in bins:
+        # Promote integer edges before adding them to avoid overflowing the midpoint.
+        if edges.dtype.kind in "iu":
+            edges = edges.astype(float)
+        bin_centers.append(0.5 * (edges[:-1] + edges[1:]))
     new_coords = {
         name: ((name,), bin_center, a.attrs)
         for name, bin_center, a in zip(new_dims, bin_centers, args)
