@@ -176,7 +176,16 @@ def histogram(
     output_dims = dims_to_keep + new_dims
 
     # create new coords
-    bin_centers = [0.5 * (bin[:-1] + bin[1:]) for bin in bins]
+    bin_centers = []
+    for edges in bins:
+        if edges.dtype.kind in "iu":
+            # Adding first can overflow. Converting first loses the half-unit
+            # between int64's extrema. Half-size integers can be summed safely.
+            half, remainder = divmod(edges, 2)
+            centers = (half[:-1] + half[1:]) + 0.5 * (remainder[:-1] + remainder[1:])
+        else:
+            centers = 0.5 * (edges[:-1] + edges[1:])
+        bin_centers.append(centers)
     new_coords = {
         name: ((name,), bin_center, a.attrs)
         for name, bin_center, a in zip(new_dims, bin_centers, args)

@@ -35,6 +35,31 @@ def ones(request):
     return da
 
 
+@pytest.mark.parametrize("dtype", [np.uint8, np.int16])
+def test_integer_bin_center_overflow(dtype):
+    maximum = np.iinfo(dtype).max
+    edges = np.array([0, maximum // 2, maximum - 1, maximum], dtype=dtype)
+    data = xr.DataArray(edges, dims="pixel", name="intensity")
+
+    result = histogram(data, bins=[edges])
+
+    np.testing.assert_array_equal(result, [1, 1, 2])
+    expected = [(int(a) + int(b)) / 2 for a, b in zip(edges[:-1], edges[1:])]
+    np.testing.assert_array_equal(result.intensity_bin, expected)
+
+
+def test_signed_extremes_keep_half_unit():
+    # Converting each endpoint to float first loses the difference of one.
+    limits = np.iinfo(np.int64)
+    edges = np.array([limits.min, limits.max], dtype=np.int64)
+    data = xr.DataArray(edges, dims="pixel", name="intensity")
+
+    result = histogram(data, bins=[edges])
+
+    np.testing.assert_array_equal(result, [2])
+    np.testing.assert_array_equal(result.intensity_bin, [-0.5])
+
+
 @pytest.mark.parametrize("ndims", [1, 2, 3, 4])
 def test_histogram_ones(ones, ndims):
     dims = ones.dims

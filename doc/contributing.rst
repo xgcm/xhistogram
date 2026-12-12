@@ -140,6 +140,12 @@ Preparing Pull Requests
 Release History
 ---------------
 
+Unreleased
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- Prevent integer overflow in the bin center coordinates returned by the
+  xarray interface. By `githubber-me <https://github.com/githubber-me>`_.
+
 v0.3.2
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
