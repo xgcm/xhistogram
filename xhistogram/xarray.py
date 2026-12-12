@@ -178,10 +178,14 @@ def histogram(
     # create new coords
     bin_centers = []
     for edges in bins:
-        # Promote integer edges before adding them to avoid overflowing the midpoint.
         if edges.dtype.kind in "iu":
-            edges = edges.astype(float)
-        bin_centers.append(0.5 * (edges[:-1] + edges[1:]))
+            # Adding first can overflow. Converting first loses the half-unit
+            # between int64's extrema. Half-size integers can be summed safely.
+            half, remainder = divmod(edges, 2)
+            centers = (half[:-1] + half[1:]) + 0.5 * (remainder[:-1] + remainder[1:])
+        else:
+            centers = 0.5 * (edges[:-1] + edges[1:])
+        bin_centers.append(centers)
     new_coords = {
         name: ((name,), bin_center, a.attrs)
         for name, bin_center, a in zip(new_dims, bin_centers, args)
