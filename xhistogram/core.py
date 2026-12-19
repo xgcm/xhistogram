@@ -444,7 +444,12 @@ def histogram(
     if density:
         # Normalize by dividing by bin counts and areas such that all the
         # histogram data integrated over all dimensions = 1
-        bin_widths = [np.diff(b) for b in bins]
+        # Sorted signed edges can span more than their positive range.
+        # Unsigned subtraction wraps modulo 2**bits, so every width fits.
+        bin_widths = [
+            np.diff(b.astype(f"u{b.itemsize}") if b.dtype.kind == "i" else b)
+            for b in bins
+        ]
         if n_inputs == 1:
             bin_areas = bin_widths[0]
         else:

@@ -239,6 +239,19 @@ def test_histogram_density_nonuniform_integer_bins(n_inputs):
     np.testing.assert_allclose(actual, expected)
 
 
+@pytest.mark.parametrize("dtype", [np.int8, np.int64])
+def test_density_signed_bin_spanning_zero(dtype):
+    limit = np.iinfo(dtype).max
+    edges = np.array([-limit, limit - 2, limit], dtype=dtype)
+    x = np.array([-limit, 0, limit - 2, limit], dtype=dtype)
+    y = np.zeros_like(x)
+    bins = [edges, np.array([0, 1]), np.array([0, 1])]
+    actual, returned = histogram(x, y, y, bins=bins, density=True)
+    np.testing.assert_allclose(actual[:, 0, 0], [0.5 / (2 * limit - 2), 0.5 / 2])
+    np.testing.assert_array_equal(returned[0], edges)
+    assert returned[0].dtype == dtype
+
+
 def test_histogram_density_with_disparate_bin_widths():
     data = np.zeros(2)
     bins = [np.array([0, 1e-200]), np.array([0, 1e200]), np.array([0, 1, 2])]
