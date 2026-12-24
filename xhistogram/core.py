@@ -134,6 +134,84 @@ def _dispatch_bincount(bin_indices, weights, N, hist_shapes, block_size=None):
         return _bincount_loop(bin_indices, weights, N, hist_shapes, block_chunks)
 
 
+def _regular_bin_indices(a, b):
+    n = len(b) - 1
+    lo, hi = float(b[0]), float(b[-1])
+    span = hi - lo
+    if not 0 < span < np.inf:
+        return None
+    scale = n / span
+    if not np.isfinite(scale):
+        return None
+
+    # Binary search is already cheap when most samples repeat or fall
+    # outside the bins. A small strided probe avoids scanning the input
+    # to decide whether the arithmetic path pays.
+    stride = (a.size + 63) // 64
+    probe = a.flat[::stride]
+    changing = (probe[1:] != probe[:-1]) & (probe[1:] >= b[0]) & (probe[1:] <= b[-1])
+    if np.count_nonzero(changing) < changing.size // 2:
+        return None
+
+    # If every stored edge rounds to its own index, monotonicity makes
+    # an interior value round to either of its two neighboring edges.
+    # Leave a margin away from half-integer ties.
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        positions = (b.astype(np.float64, copy=False) - lo) * scale
+    if not np.all(np.abs(positions - np.arange(n + 1)) < 0.25):
+        return None
+
+    # Bound temporary storage independently of the number of samples.
+    result = np.empty(a.shape, dtype=np.intp)
+    with np.errstate(under="ignore"), np.nditer(
+        [a, result],
+        flags=["external_loop", "buffered"],
+        op_flags=[["readonly"], ["writeonly"]],
+        order="C",
+        buffersize=32768,
+    ) as blocks:
+        for values, indices in blocks:
+            # Clamp before conversion; fmin maps NaN to the upper end.
+            estimate = np.fmin(values, hi, dtype=np.float64)
+            np.maximum(estimate, lo, out=estimate)
+            estimate -= lo
+            estimate *= scale
+            estimate += 0.5
+            indices[...] = estimate
+            del estimate
+            indices += ~(values < b[indices])
+            indices -= values == b[-1]
+    return result
+
+
+def _searchsorted_inclusive(a, b):
+    """Like searchsorted, but the last bin includes its right edge."""
+    n = len(b) - 1
+    # Checking the edges pays only on sufficiently large floating arrays.
+    if (
+        a.size >= 65536
+        and n >= 32
+        and a.size >= 8 * n
+        and type(a) is np.ndarray
+        and type(b) is np.ndarray
+        and a.dtype.kind == b.dtype.kind == "f"
+        and a.dtype.itemsize <= 8
+        and b.dtype.itemsize <= 8
+    ):
+        indices = _regular_bin_indices(a, b)
+        if indices is not None:
+            return indices
+
+    # Similar to implementation in np.histogramdd
+    # see https://github.com/numpy/numpy/blob/9c98662ee2f7daca3f9fae9d5144a9a8d3cabe8c/numpy/lib/histograms.py#L1056
+    # This assumes the bins (b) are sorted
+    bin_indices = searchsorted(b, a, side="right")
+    on_edge = a == b[-1]
+    # Shift these points one bin to the left.
+    bin_indices[on_edge] -= 1
+    return bin_indices
+
+
 def _bincount_2d_vectorized(
     *args, bins=None, weights=None, density=False, right=False, block_size=None
 ):
@@ -159,20 +237,7 @@ def _bincount_2d_vectorized(
     #   - 0 corresponds to a < b[0]
     #   - i corresponds to b[i-1] <= a < b[i]
     #   - nbins-1 corresponds to b[-2] <= a <= b[-1]
-    #   - nbins corresponds to a >= b[-1]
-    def _searchsorted_inclusive(a, b):
-        """
-        Like `searchsorted`, but where the last bin is also right-edge inclusive.
-        """
-        # Similar to implementation in np.histogramdd
-        # see https://github.com/numpy/numpy/blob/9c98662ee2f7daca3f9fae9d5144a9a8d3cabe8c/numpy/lib/histograms.py#L1056
-        # This assumes the bins (b) are sorted
-        bin_indices = searchsorted(b, a, side="right")
-        on_edge = a == b[-1]
-        # Shift these points one bin to the left.
-        bin_indices[on_edge] -= 1
-        return bin_indices
-
+    #   - nbins corresponds to a > b[-1] or NaN
     each_bin_indices = [_searchsorted_inclusive(a, b) for a, b in zip(args, bins)]
     # product of the bins gives the joint distribution
     if N_inputs > 1:
